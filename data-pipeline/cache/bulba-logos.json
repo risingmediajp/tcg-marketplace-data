@@ -776,7 +776,6 @@
  "en:swsh12tg": null,
  "en:swsh12.5gg": null,
  "en:svp": null,
- "en:30th-c": null,
  "ja:neo1": null,
  "ja:neo2": null,
  "ja:E1": {
@@ -869,7 +868,6 @@
  "ja:SV9a": null,
  "ja:SV10": null,
  "ja:MC": null,
- "en:me06": null,
  "ja:BW1b": null,
  "ja:BW1a": null,
  "ja:BW2": null,
@@ -885,9 +883,24 @@
  "ja:SC": null,
  "ja:BW9": null,
  "ja:WCS23": null,
- "ja:M6a": null,
- "ja:MF": null,
  "ja:BW3b": null,
  "ja:BW8b": null,
- "ja:MBG": null
+ "ja:MBG": null,
+ "en:me06": {
+  "page": "Delta Reign (TCG)",
+  "file": "File:ME6 Logo EN.png",
+  "url": "https://archives.bulbagarden.net/media/upload/e/e9/ME6_Logo_EN.png"
+ },
+ "ja:M6a": {
+  "page": "30th Celebration (TCG)",
+  "file": "File:30th Celebration Logo JP.png",
+  "url": "https://archives.bulbagarden.net/media/upload/1/1f/30th_Celebration_Logo_JP.png"
+ },
+ "en:30th-c": null,
+ "en:2026me": null,
+ "ja:MEE": null,
+ "ja:MEM": null,
+ "ja:MEZ": null,
+ "ja:MF": null,
+ "ja:MG": null
 }

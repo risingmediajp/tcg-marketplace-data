@@ -31,7 +31,7 @@ export async function cardImage(lang, id, url, { persist = true } = {}) {
   if (persist) { try { return await fs.readFile(file); } catch { /* not cached */ } }
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(url, { headers: { 'User-Agent': 'tcg-marketplace-data/1.0 (card fingerprinting; contact risingmediajp@gmail.com)' } });
+      const r = await fetch(url, { headers: { 'User-Agent': 'tcg-marketplace-data/1.0 (card fingerprinting; +https://github.com/risingmediajp/tcg-marketplace-data)' } });
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(String(r.status));
       const buf = Buffer.from(await r.arrayBuffer());

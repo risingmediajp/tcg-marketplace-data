@@ -24,6 +24,8 @@ try {
 
 const ja = await loadIndex('ja');
 const imageless = new Set(ja.cards.filter((c) => !c[7]).map((c) => c[0]));
+// Sets created from TCGplayer: the code alone isn't proof ("MG" is also a 2013 deck), the printed total must agree.
+const totalOf = new Map(ja.sets.filter((s) => s.tcgp).map((s) => [s.id, s.official]));
 const out = {};
 const dir = path.join(REPO, 'data_jp');
 for (const set of await fs.readdir(dir)) {
@@ -32,6 +34,7 @@ for (const set of await fs.readdir(dir)) {
     try {
       const r = JSON.parse(await fs.readFile(path.join(dir, set, f), 'utf8'));
       const id = `${r.set_name}-${r.number}`;
+      if (totalOf.has(r.set_name) && Number(r.set_total) !== totalOf.get(r.set_name)) continue;
       if (r.img && imageless.has(id) && /^https:\/\/www\.pokemon-card\.com\//.test(r.img)) out[id] = r.img;
     } catch { /* malformed record */ }
   }

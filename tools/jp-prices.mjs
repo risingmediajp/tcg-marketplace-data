@@ -10,6 +10,7 @@
 //                           names — the official Japanese names come later from tools/ja-names.mjs),
 //                           every set gets `en` (TCGplayer's English set name), and sets that still have
 //                           no cards (incl. the Chinese CS* sets TCGdex files under Japanese) are dropped.
+//                           Recent sets TCGdex doesn't list at all are created whole (tools/new-sets.mjs).
 // tcgcsv usage guidelines (tcgcsv.com/docs#usage-guidelines): named User-Agent, ≥100 ms between requests,
 // one request at a time, one sync per day and only when last-updated.txt is newer. The last sync (cards,
 // filled sets, English names) is kept in cache/tcgcsv-ja.json (committed) and re-applied on other days.
@@ -18,6 +19,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addNewSets, isNewRelease, MIN_NEW_CARDS } from './new-sets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data-pipeline');
 const DIST = path.join(ROOT, 'dist');
@@ -26,7 +28,7 @@ const IX_FILE = path.join(DIST, 'index-ja.json');
 const BASE = 'https://tcgcsv.com/tcgplayer/85';
 const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data)' };
 const CACHE_FILE = path.join(ROOT, 'cache', 'tcgcsv-ja.json');
-const CACHE_V = 4;
+const CACHE_V = 5;
 const MIN_CARDS = 1000; // fewer means something changed upstream: keep the last good sync
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -121,7 +123,29 @@ async function sync(ix, en) {
     if (!fetched.has(g.groupId)) fetched.set(g.groupId, { products: await get(`${BASE}/${g.groupId}/products`), prices: await get(`${BASE}/${g.groupId}/prices`) });
     return fetched.get(g.groupId);
   };
-  for (const { si, cands, byDate, empty } of plan) {
+  // Recent coded groups no TCGdex set took: new sets, built by the empty-set branch below. Runs after the
+  // plan, so a group matched to a TCGdex set by date is never duplicated.
+  const used = new Set(), newSets = [];
+  async function* entries() {
+    yield* plan;
+    const ids = new Set(ix.sets.map((s) => s.id.toLowerCase()));
+    for (const g of all.filter((x) => x.abbreviation && isNewRelease(x) && !used.has(x.groupId) && !ids.has(code(x.abbreviation)))) {
+      let nums;
+      try { nums = (await load(g)).products.map(productNum).filter(Boolean); } catch (e) { console.log(`::warning::${e.message}`); continue; }
+      if (new Set(nums.map(normNum)).size < MIN_NEW_CARDS) continue;
+      // TCGdex style: "m7" → "M7", "mG" → "MG", "sv5a" → "SV5a".
+      const a = g.abbreviation.replace(/\+$/, 'p');
+      const id = /\d/.test(a) ? a.replace(/^[a-z]+/i, (m) => m.toUpperCase()) : a.toUpperCase();
+      // Printed total ("001/078" → 78), and the series of the newest set with the same era letters.
+      const totals = nums.map((n) => Number(n.split('/')[1])).filter(Boolean);
+      const era = id.match(/^(SV|S|M)/)?.[0] ?? '';
+      const kin = [...ix.sets].reverse().find((s) => s.serie === era) ?? ix.sets[ix.sets.length - 1];
+      const set = { id, name: groupEnName(g), serie: kin.serie, serieName: kin.serieName, date: g.publishedOn.slice(0, 10), official: totals[0] ?? 0, total: 0, abbr: '', logo: '', tcgp: 1 };
+      newSets.push(set);
+      yield { si: ix.sets.push(set) - 1, cands: [g], empty: true };
+    }
+  }
+  for await (const { si, cands, byDate, empty } of entries()) {
     const s = ix.sets[si];
     let byNum = cardsBySet.get(si) ?? new Map();
     // A set whose TCGdex rows have no pictures and whose TCGplayer products are unnumbered gets REBUILT.
@@ -134,7 +158,7 @@ async function sync(ix, en) {
       let bestHits = -1, bestGap = Infinity;
       const ordered = [...cands].sort((a, b) => a.groupId - b.groupId);
       const twinK = ix.sets.filter((o) => o.date === s.date && !cardsBySet.get(ix.sets.indexOf(o))?.size).sort((a, b) => a.id.localeCompare(b.id)).indexOf(s);
-      const target = s.total || s.official || 0;
+      const target = s.tcgp ? 0 : s.total || s.official || 0; // a created set IS its group (secret rares put M7 50% over its printed total)
       for (const [k, g] of ordered.entries()) {
         const d = await load(g);
         const count = d.products.length;
@@ -152,6 +176,7 @@ async function sync(ix, en) {
       if (mode === 'num' && byDate && bestHits < byNum.size * 0.3) continue;
     } catch (e) { console.log(`::warning::${e.message}`); continue; }
     enNames[s.id] = groupEnName(group);
+    used.add(group.groupId);
     const priceBy = new Map();
     for (const p of prices) {
       const v = p.marketPrice ?? p.midPrice;
@@ -217,11 +242,19 @@ async function sync(ix, en) {
       if (priceBy.has(p.productId) || img) out[id] = [p.productId, priceBy.get(p.productId) ?? null, img];
     }
   }
-  return { cards: out, enNames, synth, enMatches };
+  const created = newSets.filter((s) => synth[s.id]?.length).map((s) => {
+    const rows = synth[s.id];
+    delete synth[s.id];
+    return { set: { ...s, en: enNames[s.id], total: rows.length }, rows };
+  });
+  for (const { set } of created) log(`tcgplayer-ja: new set ${set.id} "${set.en}" (${set.date}): ${set.total} cards`);
+  // Hand the index back as TCGdex gave it; applyToIndex adds the new sets from the result.
+  ix.sets = ix.sets.filter((s) => !newSets.includes(s));
+  return { cards: out, enNames, synth, enMatches, newSets: created };
 }
 
 // Apply a sync's filled sets + English names to the index, then drop sets that still have no cards.
-function applyToIndex(ix, { enNames, synth }) {
+function applyToIndex(ix, { enNames, synth, newSets }) {
   const rarityIdx = (r) => { let i = ix.rarities.indexOf(r); if (i < 0) { i = ix.rarities.length; ix.rarities.push(r); } return i; };
   const count = new Map();
   for (const c of ix.cards) count.set(c[2], (count.get(c[2]) ?? 0) + 1);
@@ -241,6 +274,7 @@ function applyToIndex(ix, { enNames, synth }) {
   ix.sets = ix.sets.filter((s, si) => { if (!keep[si]) return false; newIndex.set(si, newIndex.size); return true; });
   const dropped = keep.filter((k) => !k).length;
   ix.cards = ix.cards.filter((c) => keep[c[2]]).map((c) => { c[2] = newIndex.get(c[2]); return c; });
+  added += addNewSets(ix, newSets);
   // Species list: make sure every dex number used has an entry (name = first card's name with that species).
   const have = new Set(ix.species.map(([d]) => d));
   for (const c of ix.cards) for (const d of c[4]) if (!have.has(d)) { have.add(d); ix.species.push([d, c[1]]); }

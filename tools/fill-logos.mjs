@@ -19,7 +19,7 @@ const DIST = path.join(ROOT, 'dist');
 const LOGOS = path.join(ROOT, 'cache', 'logos');
 const LOOKUP = path.join(ROOT, 'cache', 'bulba-logos.json');
 const BULBA = 'https://bulbapedia.bulbagarden.net/w/api.php';
-const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (risingmediajp@gmail.com)' };
+const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data)' };
 const LANGS = ['en', 'ja', 'fr', 'de', 'es', 'it', 'pt'];
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -42,12 +42,14 @@ async function api(params) {
 // hit: the page must be a "(TCG)" page whose text mentions the code as a whole word.
 // enName: the set's English name from TCGplayer (Japanese sets), whose Bulbapedia page carries the
 // Japanese logo — the code search lands on the Western set page ("Astral Radiance") instead.
-async function bulbaLogo(code, name, enName) {
+// English sets take the EN-marked logo, and only from the page named after the set (other pages mention
+// it too). `exact`: sets created from TCGplayer, whose code may belong to an older set as well ("MG").
+async function bulbaLogo(code, name, enName, { lang, exact } = {}) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(^|[^A-Za-z0-9])${esc(code)}([^A-Za-z0-9]|$)`, 'i');
   // Candidates: the page named after the set, then pages the code or the set's name turns up.
   const titles = [...(enName ? [`${enName} (TCG)`] : []), `${name} (TCG)`];
-  for (const q of [`"${code}" TCG`, `"${name}" TCG`]) {
+  for (const q of exact ? [] : [`"${code}" TCG`, `"${name}" TCG`]) {
     const s = await api({ action: 'query', list: 'search', srsearch: q, srlimit: 5, srwhat: 'text' });
     for (const t of (s?.query?.search ?? []).map((x) => x.title)) if (/\(TCG\)$/.test(t) && !titles.includes(t)) titles.push(t);
   }
@@ -60,7 +62,8 @@ async function bulbaLogo(code, name, enName) {
     const imgs = (page.images ?? []).map((i) => i.title).filter((t) => /logo/i.test(t) && !/Project TCG/i.test(t));
     // Prefer a file naming this code, then a Japanese-marked one, then any logo on the page.
     // Never an English-marked logo for a Japanese set (the Western set page lists only "SWSH10 Logo EN.png").
-    const pick = imgs.find((t) => re.test(t)) ?? imgs.find((t) => /\bJP\b/i.test(t)) ?? imgs.find((t) => !/\bEN\b/i.test(t));
+    const pick = (lang === 'en' && title === `${name} (TCG)` ? imgs.find((t) => /\bEN\b/.test(t)) : null)
+      ?? imgs.find((t) => re.test(t)) ?? imgs.find((t) => /\bJP\b/i.test(t)) ?? imgs.find((t) => !/\bEN\b/i.test(t));
     if (!pick) continue;
     const info = await api({ action: 'query', titles: pick, prop: 'imageinfo', iiprop: 'url' });
     const url = Object.values(info?.query?.pages ?? {})[0]?.imageinfo?.[0]?.url;
@@ -90,9 +93,11 @@ for (const lang of LANGS) {
     const cached = path.join(LOGOS, file);
     if (await exists(cached)) { s.lf = `logos/${file}`; changed = true; continue; }
     if (!(lang === 'ja' || lang === 'en')) continue;
-    if (lookup[`${lang}:${s.id}`] === null && !process.env.RETRY_LOGOS) continue; // searched before, nothing there
+    // Searched before, nothing there — but a new set's logo can turn up weeks later: keep looking for 180 days.
+    const recent = Date.now() - Date.parse(s.date) < 180 * 864e5;
+    if (lookup[`${lang}:${s.id}`] === null && !process.env.RETRY_LOGOS && !recent) continue;
     if (lookup[`${lang}:${s.id}`] === null) delete lookup[`${lang}:${s.id}`];
-    const hit = lookup[`${lang}:${s.id}`] ?? await bulbaLogo(s.id, s.name, s.en);
+    const hit = lookup[`${lang}:${s.id}`] ?? await bulbaLogo(s.id, s.name, s.en, { lang, exact: !!s.tcgp });
     lookup[`${lang}:${s.id}`] = hit;
     await fs.writeFile(LOOKUP, JSON.stringify(lookup, null, 1));
     if (!hit) { failed++; continue; }

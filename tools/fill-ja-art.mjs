@@ -24,7 +24,7 @@ const CACHE = path.join(ROOT, 'cache', 'ja-art');
 const THUMBS = path.join(ROOT, 'cache', 'thumbs', 'ja');
 const API = 'https://api.tcgdex.net/v2';
 const BULBA = 'https://bulbapedia.bulbagarden.net/w/api.php';
-const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (risingmediajp@gmail.com)' };
+const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data)' };
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const readJson = async (f, fb) => { try { return JSON.parse(await fs.readFile(f, 'utf8')); } catch { return fb; } };

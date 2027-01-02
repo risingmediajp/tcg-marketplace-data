@@ -4,7 +4,7 @@
 // Both the API (bulbapedia.bulbagarden.net/w/api.php) and the image host (archives.bulbagarden.net)
 // are covered. Keep the polite delays in the callers; the proxy adds none.
 
-const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (risingmediajp@gmail.com)' };
+const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data)' };
 const PROXY = process.env.BULBA_PROXY?.replace(/\/$/, '');
 const KEY = process.env.BULBA_KEY;
 

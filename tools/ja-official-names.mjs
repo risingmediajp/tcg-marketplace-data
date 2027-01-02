@@ -47,6 +47,7 @@ for (const [si, s] of ix.sets.entries()) {
     if (!f.endsWith('.json')) continue;
     try {
       const d = JSON.parse(await fs.readFile(path.join(DB, folder, f), 'utf8'));
+      if (s.tcgp && Number(d.set_total) !== s.official) continue; // same code, another set ("MG" is also a 2013 deck)
       if (d.number && d.name && !byNum.has(normNum(d.number))) byNum.set(normNum(d.number), d);
     } catch { /* skip */ }
   }

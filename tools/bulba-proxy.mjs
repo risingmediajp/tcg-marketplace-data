@@ -9,7 +9,7 @@ import http from 'node:http';
 const PORT = Number(process.env.PORT || 8787);
 const KEY = process.env.BULBA_KEY;
 if (!KEY) { console.error('BULBA_KEY is required'); process.exit(1); }
-const UA = 'TCGMarketplaceData/1.0 (risingmediajp@gmail.com; proxy)';
+const UA = 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data; proxy)';
 
 http.createServer(async (req, res) => {
   try {

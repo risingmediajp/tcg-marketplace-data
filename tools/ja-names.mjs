@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'd
 const DIST = path.join(ROOT, 'dist');
 const CACHE = path.join(ROOT, 'cache', 'ja-art');
 const BULBA = 'https://bulbapedia.bulbagarden.net/w/api.php';
-const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (risingmediajp@gmail.com)' };
+const UA = { 'User-Agent': 'TCGMarketplaceData/1.0 (+https://github.com/risingmediajp/tcg-marketplace-data)' };
 const MAX_NEW = 2500; // lookups per run (nightly runs finish the rest)
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -72,6 +72,18 @@ async function bulbaSetName(s) {
   return name;
 }
 for (const s of ja.sets) if (s.en) await bulbaSetName(s);
+
+// Sets created from TCGplayer have an English set name: the page's infobox has the Japanese one.
+const setNames = await readJson(path.join(CACHE, 'set-jnames.json'), {});
+for (const s of ja.sets.filter((x) => x.tcgp)) {
+  if (!setNames[s.id] && setPages[s.id]) {
+    const title = `${setPages[s.id]} (TCG)`;
+    const jn = (await wikitext([title]))[title]?.match(/\|\s*jasetname\s*=\s*([^\n|]+)/)?.[1]?.trim();
+    if (jn) setNames[s.id] = jn;
+  }
+  if (setNames[s.id]) s.name = setNames[s.id];
+}
+await fs.writeFile(path.join(CACHE, 'set-jnames.json'), JSON.stringify(setNames, null, 1));
 
 // Bulbapedia page title for a card: "<English name> (<English set name> <number>)".
 function titleFor(card) {
